@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>نظام إدارة الزبائن</title>
+  <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    .container { max-width: 1400px; margin: 0 auto; }
+    .header {
+      background: white;
+      border-radius: 20px;
+      padding: 20px 30px;
+      margin-bottom: 30px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+    .title h1 { color: #333; font-size: 1.8rem; margin-bottom: 5px; }
+    .title p { color: #666; font-size: 0.9rem; }
+    .connection-status {
+      background: #4CAF50;
+      color: white;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+    }
+    .stats { display: flex; gap: 20px; }
+    .stat-card {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 10px 25px;
+      border-radius: 15px;
+      text-align: center;
+    }
+    .stat-card .label { font-size: 0.8rem; opacity: 0.9; }
+    .stat-card .value { font-size: 1.8rem; font-weight: bold; }
+    .employee-info {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      background: #f0f0f0;
+      padding: 10px 20px;
+      border-radius: 50px;
+    }
+    .employee-info select {
+      padding: 8px 15px;
+      border-radius: 25px;
+      border: 1px solid #ddd;
+      cursor: pointer;
+    }
+    .current-badge {
+      background: #4CAF50;
+      color: white;
+      padding: 8px 20px;
+      border-radius: 25px;
+      font-weight: bold;
+    }
+    .reset-btn {
+      background: #f44336;
+      color: white;
+      border: none;
+      padding: 10px 25px;
+      border-radius: 25px;
+      cursor: pointer;
+    }
+    .employees-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 25px;
+      margin-top: 20px;
+    }
+    .employee-card {
+      background: white;
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+      transition: all 0.3s ease;
+    }
+    .employee-card.active {
+      border: 3px solid #4CAF50;
+      transform: scale(1.02);
+    }
+    .employee-name {
+      font-size: 1.5rem;
+      font-weight: bold;
+      text-align: center;
+      margin-bottom: 20px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid #eee;
+    }
+    .numbers-container {
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+    .number-box {
+      flex: 1;
+      text-align: center;
+      padding: 15px 5px;
+      border-radius: 15px;
+      background: #f8f9fa;
+    }
+    .number-box.previous { background: #e3f2fd; }
+    .number-box.current { background: #fff3e0; border: 2px solid #ff9800; }
+    .number-box.next { background: #e8f5e9; }
+    .number-box .label { font-size: 0.7rem; color: #666; margin-bottom: 5px; }
+    .number-box .number { font-size: 2rem; font-weight: bold; color: #333; }
+    .call-button {
+      width: 100%;
+      padding: 15px;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 15px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .call-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .footer {
+      text-align: center;
+      margin-top: 30px;
+      padding: 20px;
+      color: white;
+    }
+    @media (max-width: 768px) {
+      .header { flex-direction: column; text-align: center; }
+      .numbers-container { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="title">
+      <h1>🏪 نظام إدارة الزبائن</h1>
+      <p>7 موظفين | مزامنة فورية</p>
+    </div>
+    <div class="connection-status" id="connectionStatus">🟢 متصل</div>
+    <div class="stats">
+      <div class="stat-card"><div class="label">✅ تم خدمتهم</div><div class="value" id="totalServed">0</div></div>
+      <div class="stat-card"><div class="label">🔢 الرقم القادم</div><div class="value" id="nextNumber">1</div></div>
+    </div>
+    <div class="employee-info">
+      <label>👤 أنا الموظف:</label>
+      <select id="employeeSelect">
+        <option value="0">أحمد</option><option value="1">سارة</option><option value="2">يوسف</option>
+        <option value="3">ليلى</option><option value="4">كريم</option><option value="5">نور</option><option value="6">ماجد</option>
+      </select>
+      <div class="current-badge" id="currentBadge">أحمد</div>
+    </div>
+    <button class="reset-btn" id="resetBtn">🔄 إعادة ضبط الكل</button>
+  </div>
+  <div class="employees-grid" id="employeesGrid"></div>
+  <div class="footer"><p>💡 مزامنة فورية | جميع الأجهزة تتصل بنفس الخادم</p></div>
+</div>
+
+<script>
+  const MAX_NUMBER = 500;
+  const EMPLOYEES_COUNT = 7;
+  const EMPLOYEE_NAMES = ['أحمد', 'سارة', 'يوسف', 'ليلى', 'كريم', 'نور', 'ماجد'];
+  
+  // 🔴 🔴 🔴 هام: غيّر هذا الرابط بعد إنشاء الخادم على Render 🔴 🔴 🔴
+  const SERVER_URL = 'https://YOUR-APP-NAME.onrender.com';
+  
+  let socket = null;
+  let systemData = { nextNumber: 1, totalServed: 0, currentCustomer: new Array(EMPLOYEES_COUNT).fill(null), lastCustomer: new Array(EMPLOYEES_COUNT).fill(null) };
+  let currentEmployeeId = 0;
+  
+  function connectToServer() {
+    socket = io(SERVER_URL);
+    
+    socket.on('connect', () => {
+      document.getElementById('connectionStatus').innerHTML = '🟢 متصل';
+      document.getElementById('connectionStatus').style.background = '#4CAF50';
+    });
+    
+    socket.on('disconnect', () => {
+      document.getElementById('connectionStatus').innerHTML = '🔴 غير متصل';
+      document.getElementById('connectionStatus').style.background = '#f44336';
+    });
+    
+    socket.on('state', (data) => {
+      systemData = data;
+      updateUI();
+    });
+  }
+  
+  function updateUI() {
+    document.getElementById('totalServed').innerText = systemData.totalServed;
+    document.getElementById('nextNumber').innerText = systemData.nextNumber <= MAX_NUMBER ? systemData.nextNumber : 'انتهى';
+    for (let i = 0; i < EMPLOYEES_COUNT; i++) updateEmployeeCard(i);
+  }
+  
+  function updateEmployeeCard(empId) {
+    const card = document.getElementById(`card_${empId}`);
+    if (!card) return;
+    const currentNum = systemData.currentCustomer[empId];
+    const lastNum = systemData.lastCustomer[empId];
+    card.querySelector('.previous .number').innerText = lastNum || (currentNum && currentNum > 1 ? currentNum - 1 : '-');
+    card.querySelector('.current .number').innerText = currentNum || '⚡';
+    if (currentNum && currentNum + 1 <= MAX_NUMBER) card.querySelector('.next .number').innerText = currentNum + 1;
+    else if (!currentNum && systemData.nextNumber <= MAX_NUMBER) card.querySelector('.next .number').innerText = systemData.nextNumber;
+    else card.querySelector('.next .number').innerText = '-';
+    if (empId === currentEmployeeId) card.classList.add('active');
+    else card.classList.remove('active');
+    const canCall = (systemData.currentCustomer[empId] !== null) || (systemData.nextNumber <= MAX_NUMBER);
+    card.querySelector('.call-button').disabled = !canCall;
+  }
+  
+  function buildEmployeesCards() {
+    const grid = document.getElementById('employeesGrid');
+    grid.innerHTML = '';
+    for (let i = 0; i < EMPLOYEES_COUNT; i++) {
+      const card = document.createElement('div');
+      card.className = 'employee-card';
+      card.id = `card_${i}`;
+      card.innerHTML = `
+        <div class="employee-name">🧑‍💼 ${EMPLOYEE_NAMES[i]}</div>
+        <div class="numbers-container">
+          <div class="number-box previous"><div class="label">📋 السابق</div><div class="number">-</div></div>
+          <div class="number-box current"><div class="label">🟡 الحالي</div><div class="number">⚡</div></div>
+          <div class="number-box next"><div class="label">🔜 التالي</div><div class="number">-</div></div>
+        </div>
+        <button class="call-button">📢 طلب زبون جديد</button>
+      `;
+      grid.appendChild(card);
+      card.querySelector('.call-button').addEventListener('click', () => {
+        if (i !== currentEmployeeId) alert(`⚠️ أنت الآن الموظف ${EMPLOYEE_NAMES[currentEmployeeId]}`);
+        else socket.emit('requestCustomer', i);
+      });
+    }
+    updateUI();
+  }
+  
+  function switchEmployee() {
+    currentEmployeeId = parseInt(document.getElementById('employeeSelect').value);
+    localStorage.setItem('selectedEmployee', currentEmployeeId);
+    document.getElementById('currentBadge').innerText = EMPLOYEE_NAMES[currentEmployeeId];
+    updateUI();
+  }
+  
+  function init() {
+    buildEmployeesCards();
+    const saved = localStorage.getItem('selectedEmployee');
+    if (saved !== null) {
+      currentEmployeeId = parseInt(saved);
+      document.getElementById('employeeSelect').value = currentEmployeeId;
+    }
+    document.getElementById('currentBadge').innerText = EMPLOYEE_NAMES[currentEmployeeId];
+    document.getElementById('employeeSelect').addEventListener('change', switchEmployee);
+    document.getElementById('resetBtn').addEventListener('click', () => { if(confirm('هل أنت متأكد؟')) socket.emit('resetSystem'); });
+    connectToServer();
+  }
+  init();
+</script>
+</body>
+</html>
